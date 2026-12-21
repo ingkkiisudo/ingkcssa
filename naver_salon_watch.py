@@ -7,7 +7,8 @@
 
 실행:
   python naver_salon_watch.py          # 5분마다 계속 확인 (PC에서 켜두기)
-  python naver_salon_watch.py --once   # 1회만 확인 (GitHub Actions용)
+  python naver_salon_watch.py --once   # 1회만 확인
+  python naver_salon_watch.py --for 28 # 28분 동안 3분마다 확인 (GitHub Actions용)
   python naver_salon_watch.py --test   # 알림 테스트
 """
 
@@ -28,6 +29,7 @@ BIZ_ITEM_ID = "6335525"
 NTFY_TOPIC = os.environ.get("NTFY_TOPIC") or "cssa-8472"
 
 NOTIFY_GONE = True       # 빈자리가 예약돼서 없어질 때도 알림 (끄려면 False)
+LOOP_EVERY_MIN = 3        # GitHub Actions에서 확인 간격(분)
 INTERVAL_MIN = 5          # 반복 모드 확인 간격(분). 너무 짧게 하면 차단될 수 있어요.
 STATE_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "state.json")
 # ────────────────────────────────────────────────────────────────────
@@ -173,6 +175,19 @@ def main():
         return
     if "--once" in sys.argv:
         check_once()
+        return
+    if "--for" in sys.argv:
+        # GitHub Actions용: 정해진 시간(분) 동안 머물며 LOOP_EVERY_MIN마다 확인
+        minutes = int(sys.argv[sys.argv.index("--for") + 1])
+        end = time.time() + minutes * 60
+        while True:
+            try:
+                check_once()
+            except Exception as e:
+                print("오류:", e)
+            if time.time() + LOOP_EVERY_MIN * 60 > end:
+                break
+            time.sleep(LOOP_EVERY_MIN * 60)
         return
     print(f"{INTERVAL_MIN}분마다 확인합니다. 멈추려면 Ctrl+C")
     while True:
