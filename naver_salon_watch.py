@@ -56,7 +56,7 @@ QUERY = """query hourlySchedule($scheduleParams: ScheduleParams) {
 def this_week(now):
     """오늘부터 이번 주 일요일까지의 날짜 목록."""
     today = now.date()
-    sunday = today + dt.timedelta(days=6 - today.weekday())
+    sunday = today + dt.timedelta(days=13 - today.weekday())
     return [today + dt.timedelta(days=i) for i in range((sunday - today).days + 1)]
 
 
