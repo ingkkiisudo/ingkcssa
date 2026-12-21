@@ -27,6 +27,7 @@ BIZ_ITEM_ID = "6335525"
 # ntfy 주제 이름: 남이 추측하기 어려운 이름으로 바꾸세요. 앱에서 같은 이름을 구독합니다.
 NTFY_TOPIC = os.environ.get("NTFY_TOPIC") or "cssa-8472"
 
+NOTIFY_GONE = True       # 빈자리가 예약돼서 없어질 때도 알림 (끄려면 False)
 INTERVAL_MIN = 5          # 반복 모드 확인 간격(분). 너무 짧게 하면 차단될 수 있어요.
 STATE_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "state.json")
 # ────────────────────────────────────────────────────────────────────
@@ -54,7 +55,7 @@ QUERY = """query hourlySchedule($scheduleParams: ScheduleParams) {
 
 
 def this_week(now):
-    """오늘부터 이번 주 일요일까지의 날짜 목록."""
+    """오늘부터 다음 주 일요일까지의 날짜 목록 (이번 주만: 13 → 6)."""
     today = now.date()
     sunday = today + dt.timedelta(days=13 - today.weekday())
     return [today + dt.timedelta(days=i) for i in range((sunday - today).days + 1)]
@@ -114,10 +115,10 @@ def open_slots(now):
     return found, failed
 
 
-def push(title, msg, date=None):
+def push(title, msg, date=None, priority=4):
     url = PAGE + (f"?startDate={date}&theme=place" if date else "")
     body = {"topic": NTFY_TOPIC, "title": title, "message": msg,
-            "click": url, "priority": 4, "tags": ["scissors"]}
+            "click": url, "priority": priority, "tags": []}
     req = urllib.request.Request(
         "https://ntfy.sh", data=json.dumps(body, ensure_ascii=False).encode("utf-8"),
         headers={"Content-Type": "application/json"})
@@ -149,11 +150,19 @@ def check_once():
     kept = {s for s in prev if s[:10] in failed}
     current = found | kept
     new = sorted(found - prev)
+    # 예약돼서 사라진 자리 (시간이 지나서 없어진 것·감시 범위 밖은 제외)
+    now_s = f"{now:%Y-%m-%d %H:%M}"
+    days = {d.isoformat() for d in this_week(now)}
+    gone = sorted(s for s in prev - current if s > now_s and s[:10] in days)
 
-    print(f"{now:%m-%d %H:%M} 빈자리 {len(found)}개 / 새로 생김 {len(new)}개 / 실패 {len(failed)}일")
+    print(f"{now:%m-%d %H:%M} 빈자리 {len(found)}개 / 새로 생김 {len(new)}개 / "
+          f"마감 {len(gone)}개 / 실패 {len(failed)}일")
     if new:
         lines = [f"{s[5:10]}({weekday_ko(s)}) {s[11:]}" for s in new]
         push(f"✂️ 미용실 빈자리 {len(new)}개!", "\n".join(lines), date=new[0][:10])
+    if NOTIFY_GONE and gone:
+        lines = [f"{s[5:10]}({weekday_ko(s)}) {s[11:]}" for s in gone]
+        push(f"🔒 예약 마감 {len(gone)}개", "\n".join(lines), date=gone[0][:10], priority=3)
     save_state(current)
 
 
